@@ -19,6 +19,18 @@ Example:
 from dataclasses import dataclass, field
 
 
+def _flatten(value):
+    """Yield every leaf value in nested dicts/lists as text."""
+    if isinstance(value, dict):
+        for item in value.values():
+            yield from _flatten(item)
+    elif isinstance(value, (list, tuple, set)):
+        for item in value:
+            yield from _flatten(item)
+    else:
+        yield str(value)
+
+
 @dataclass
 class Decision:
     allowed: bool
@@ -33,6 +45,7 @@ class Guard:
     denied_tools: set = field(default_factory=set)
     blocked_patterns: list = field(default_factory=list)
     max_calls_per_tool: dict = field(default_factory=dict)
+    max_arg_length: int = None
     _call_counts: dict = field(default_factory=dict)
 
     # --- setup -------------------------------------------------------
@@ -53,6 +66,15 @@ class Guard:
         self.blocked_patterns.append(text.lower())
         return self
 
+    def limit_arg_length(self, max_chars):
+        """Block calls with any single argument longer than max_chars.
+
+        Oversized args are a common smuggling route: a huge pasted
+        document can bury instructions the model should never follow.
+        """
+        self.max_arg_length = max_chars
+        return self
+
     def limit(self, tool, max_calls):
         """Cap how many times a tool can run in one session."""
         self.max_calls_per_tool[tool] = max_calls
@@ -66,11 +88,20 @@ class Guard:
             return Decision(False, reason=f"{tool} is on the deny list")
 
         # Catch sneaky payloads hiding in arguments, e.g. prompt
-        # injection text pasted into a "note" field.
-        flat_args = " ".join(str(v).lower() for v in args.values())
+        # injection text pasted into a "note" field. Nested dicts and
+        # lists get flattened too, so {"meta": {"note": "..."}} or
+        # {"tags": ["..."]} cannot smuggle text past the check.
+        flat_args = " ".join(_flatten(args)).lower()
         for pattern in self.blocked_patterns:
             if pattern in flat_args:
                 return Decision(False, reason=f"blocked pattern in args: {pattern!r}")
+
+        if self.max_arg_length is not None:
+            for value in _flatten(args):
+                if len(value) > self.max_arg_length:
+                    return Decision(False, reason=(
+                        f"argument too long ({len(value)} chars, "
+                        f"limit {self.max_arg_length})"))
 
         limit = self.max_calls_per_tool.get(tool)
         if limit is not None and self._call_counts.get(tool, 0) >= limit:
