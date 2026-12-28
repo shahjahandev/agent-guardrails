@@ -54,3 +54,23 @@ def test_oversized_nested_argument_blocked():
     guard = Guard().allow("search").limit_arg_length(10)
     result = guard.check("search", {"meta": {"note": "y" * 50}})
     assert not result.allowed
+
+
+def test_missing_required_argument_blocked():
+    guard = Guard().allow("send_email").require_args("send_email", "to", "body")
+    result = guard.check("send_email", {"to": "customer@example.com"})
+    assert not result.allowed
+    assert "body" in result.reason
+
+
+def test_blank_required_argument_blocked():
+    guard = Guard().allow("search").require_args("search", "q")
+    assert not guard.check("search", {"q": "   "}).allowed
+    assert guard.check("search", {"q": "refund policy"}).allowed
+
+
+def test_rejected_call_does_not_use_up_the_limit():
+    guard = (Guard().allow("search").require_args("search", "q")
+             .limit("search", 1))
+    assert not guard.check("search", {}).allowed
+    assert guard.check("search", {"q": "hours"}).allowed
