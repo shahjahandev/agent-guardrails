@@ -45,6 +45,7 @@ class Guard:
     denied_tools: set = field(default_factory=set)
     blocked_patterns: list = field(default_factory=list)
     max_calls_per_tool: dict = field(default_factory=dict)
+    required_args: dict = field(default_factory=dict)
     max_arg_length: int = None
     _call_counts: dict = field(default_factory=dict)
 
@@ -75,6 +76,16 @@ class Guard:
         self.max_arg_length = max_chars
         return self
 
+    def require_args(self, tool, *names):
+        """Block calls to a tool that miss one of these arguments.
+
+        Models love calling send_email with no recipient and hoping.
+        Catching that here is cheaper than a failed tool call, and
+        the error tells the model exactly what to fix.
+        """
+        self.required_args[tool] = list(names)
+        return self
+
     def limit(self, tool, max_calls):
         """Cap how many times a tool can run in one session."""
         self.max_calls_per_tool[tool] = max_calls
@@ -102,6 +113,17 @@ class Guard:
                     return Decision(False, reason=(
                         f"argument too long ({len(value)} chars, "
                         f"limit {self.max_arg_length})"))
+
+        # Missing or blank required arguments never run. A rejected
+        # call also should not eat into the tool's call limit below.
+        missing = [name for name in self.required_args.get(tool, [])
+                   if args.get(name) is None
+                   or (isinstance(args.get(name), str)
+                       and not args[name].strip())]
+        if missing:
+            return Decision(False, reason=(
+                f"{tool} is missing required argument(s): "
+                f"{', '.join(missing)}"))
 
         limit = self.max_calls_per_tool.get(tool)
         if limit is not None and self._call_counts.get(tool, 0) >= limit:
