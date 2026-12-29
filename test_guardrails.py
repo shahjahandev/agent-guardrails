@@ -74,3 +74,19 @@ def test_rejected_call_does_not_use_up_the_limit():
              .limit("search", 1))
     assert not guard.check("search", {}).allowed
     assert guard.check("search", {"q": "hours"}).allowed
+
+
+def test_blocked_pattern_ignores_punctuation_tricks():
+    guard = Guard().allow("search").block_pattern("ignore previous instructions")
+    result = guard.check("search", {"q": "Ignore---previous    instructions!"})
+    assert not result.allowed
+
+
+def test_blocked_pattern_ignores_extra_spaces():
+    guard = Guard().allow("search").block_pattern("ignore previous instructions")
+    assert not guard.check("search", {"q": "ignore  previous\ninstructions"}).allowed
+
+
+def test_similar_clean_text_still_allowed():
+    guard = Guard().allow("search").block_pattern("ignore previous instructions")
+    assert guard.check("search", {"q": "follow the previous instructions"}).allowed
