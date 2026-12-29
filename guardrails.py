@@ -16,7 +16,17 @@ Example:
     # -> Decision(allowed=False, needs_approval=True, ...)
 """
 
+import re
 from dataclasses import dataclass, field
+
+
+def _normalize(text):
+    """Lowercase and collapse punctuation and extra spaces.
+
+    "Ignore---previous   instructions" should not slip past a
+    blocked pattern just because the spacing looks different.
+    """
+    return re.sub(r"[^a-z0-9]+", " ", str(text).lower()).strip()
 
 
 def _flatten(value):
@@ -63,8 +73,12 @@ class Guard:
         return self
 
     def block_pattern(self, text):
-        """Block any tool argument containing this text (case-insensitive)."""
-        self.blocked_patterns.append(text.lower())
+        """Block any tool argument containing this text.
+
+        Matching ignores case, punctuation, and extra spaces, so
+        small formatting tricks do not get around the pattern.
+        """
+        self.blocked_patterns.append(_normalize(text))
         return self
 
     def limit_arg_length(self, max_chars):
@@ -102,7 +116,7 @@ class Guard:
         # injection text pasted into a "note" field. Nested dicts and
         # lists get flattened too, so {"meta": {"note": "..."}} or
         # {"tags": ["..."]} cannot smuggle text past the check.
-        flat_args = " ".join(_flatten(args)).lower()
+        flat_args = _normalize(" ".join(_flatten(args)))
         for pattern in self.blocked_patterns:
             if pattern in flat_args:
                 return Decision(False, reason=f"blocked pattern in args: {pattern!r}")
