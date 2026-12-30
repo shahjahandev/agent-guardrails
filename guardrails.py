@@ -78,7 +78,11 @@ class Guard:
         Matching ignores case, punctuation, and extra spaces, so
         small formatting tricks do not get around the pattern.
         """
-        self.blocked_patterns.append(_normalize(text))
+        normalized = _normalize(text)
+        # A blank pattern normalizes to "" and "" is in every string,
+        # so keeping it would block every call the agent makes.
+        if normalized:
+            self.blocked_patterns.append(normalized)
         return self
 
     def limit_arg_length(self, max_chars):
