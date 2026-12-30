@@ -90,3 +90,13 @@ def test_blocked_pattern_ignores_extra_spaces():
 def test_similar_clean_text_still_allowed():
     guard = Guard().allow("search").block_pattern("ignore previous instructions")
     assert guard.check("search", {"q": "follow the previous instructions"}).allowed
+
+
+def test_blank_blocked_pattern_blocks_nothing():
+    guard = Guard().allow("search").block_pattern("   ")
+    assert guard.check("search", {"q": "refund policy"}).allowed
+
+
+def test_punctuation_only_pattern_blocks_nothing():
+    guard = Guard().allow("search").block_pattern("!!!")
+    assert guard.check("search", {"q": "refund policy"}).allowed
