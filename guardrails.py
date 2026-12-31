@@ -32,7 +32,11 @@ def _normalize(text):
 def _flatten(value):
     """Yield every leaf value in nested dicts/lists as text."""
     if isinstance(value, dict):
-        for item in value.values():
+        for key, item in value.items():
+            # Keys count too. A payload hiding in a field name like
+            # {"ignore previous instructions": "yes"} is still text
+            # the tool will receive, so it gets checked as well.
+            yield str(key)
             yield from _flatten(item)
     elif isinstance(value, (list, tuple, set)):
         for item in value:
