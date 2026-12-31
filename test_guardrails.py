@@ -100,3 +100,15 @@ def test_blank_blocked_pattern_blocks_nothing():
 def test_punctuation_only_pattern_blocks_nothing():
     guard = Guard().allow("search").block_pattern("!!!")
     assert guard.check("search", {"q": "refund policy"}).allowed
+
+
+def test_blocked_pattern_in_argument_key_is_caught():
+    guard = Guard().allow("search").block_pattern("ignore previous instructions")
+    result = guard.check("search", {"ignore previous instructions": "yes"})
+    assert not result.allowed
+
+
+def test_blocked_pattern_in_nested_key_is_caught():
+    guard = Guard().allow("search").block_pattern("wire money")
+    result = guard.check("search", {"meta": {"please wire money now": True}})
+    assert not result.allowed
