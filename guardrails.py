@@ -29,6 +29,16 @@ def _normalize(text):
     return re.sub(r"[^a-z0-9]+", " ", str(text).lower()).strip()
 
 
+def _tool_key(tool):
+    """Tool names match ignoring case and stray spaces.
+
+    A deny rule for "send_email" should also catch a call to
+    "Send_Email" or " send_email ", otherwise the spelling of the
+    name becomes a way around the policy.
+    """
+    return str(tool).strip().lower()
+
+
 def _flatten(value):
     """Yield every leaf value in nested dicts/lists as text."""
     if isinstance(value, dict):
@@ -65,15 +75,15 @@ class Guard:
 
     # --- setup -------------------------------------------------------
     def allow(self, tool):
-        self.allowed_tools.add(tool)
+        self.allowed_tools.add(_tool_key(tool))
         return self
 
     def require_approval(self, tool):
-        self.approval_tools.add(tool)
+        self.approval_tools.add(_tool_key(tool))
         return self
 
     def deny(self, tool):
-        self.denied_tools.add(tool)
+        self.denied_tools.add(_tool_key(tool))
         return self
 
     def block_pattern(self, text):
@@ -105,17 +115,18 @@ class Guard:
         Catching that here is cheaper than a failed tool call, and
         the error tells the model exactly what to fix.
         """
-        self.required_args[tool] = list(names)
+        self.required_args[_tool_key(tool)] = list(names)
         return self
 
     def limit(self, tool, max_calls):
         """Cap how many times a tool can run in one session."""
-        self.max_calls_per_tool[tool] = max_calls
+        self.max_calls_per_tool[_tool_key(tool)] = max_calls
         return self
 
     # --- the check ---------------------------------------------------
     def check(self, tool, args=None):
         args = args or {}
+        tool = _tool_key(tool)
 
         if tool in self.denied_tools:
             return Decision(False, reason=f"{tool} is on the deny list")
