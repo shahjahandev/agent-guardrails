@@ -112,3 +112,14 @@ def test_blocked_pattern_in_nested_key_is_caught():
     guard = Guard().allow("search").block_pattern("wire money")
     result = guard.check("search", {"meta": {"please wire money now": True}})
     assert not result.allowed
+
+
+def test_denied_tool_stays_denied_with_different_case():
+    guard = Guard().allow("search").deny("send_email")
+    assert not guard.check("Send_Email", {"to": "a@example.com"}).allowed
+
+
+def test_tool_name_with_stray_spaces_still_matches():
+    guard = Guard().allow("search").require_approval("send_email")
+    result = guard.check(" send_email ", {"to": "a@example.com"})
+    assert result.needs_approval
